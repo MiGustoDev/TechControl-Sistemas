@@ -160,9 +160,14 @@ function toDisplayDate(isoDate: string): string {
 
 function toIsoDate(displayDate: string): string {
   if (!displayDate) return "";
-  const parts = displayDate.split("/");
+  const parts = displayDate.trim().split("/");
   if (parts.length === 3) {
-    return `${parts[2]}-${parts[1]}-${parts[0]}`;
+    const year = parts[2].length === 2 ? `20${parts[2]}` : parts[2];
+    return `${year}-${parts[1].padStart(2, "0")}-${parts[0].padStart(2, "0")}`;
+  }
+  if (parts.length === 2) {
+    const currentYear = new Date().getFullYear();
+    return `${currentYear}-${parts[1].padStart(2, "0")}-${parts[0].padStart(2, "0")}`;
   }
   return displayDate;
 }

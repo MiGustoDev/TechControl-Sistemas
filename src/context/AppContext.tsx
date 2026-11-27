@@ -564,7 +564,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [movements, setMovements] = useState<Movement[]>([]);
   const [dataliveTVs, setDataliveTVs] = useState<DataliveTV[]>(initialTVs);
-  const [guardias, setGuardias] = useState<Guardia[]>([]);
+  const [guardias, setGuardias] = useState<Guardia[]>(() => {
+    const saved = localStorage.getItem("techcontrol_guardias");
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      } catch (e) { }
+    }
+    return initialGuardias;
+  });
   const [notes, setNotes] = useState<SystemNote[]>([]);
   const [officeTickets, setOfficeTickets] = useState<OfficeTicket[]>([]);
   const [databaseCredentials, setDatabaseCredentials] = useState<DatabaseCredential[]>([]);
@@ -712,25 +721,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       const { data: gds, error: gdsError } = await supabase.from("guardias").select("*");
 
-      let sourceGuardias: Guardia[] = [];
-      if (gds && !gdsError && gds.length > 0) {
-        sourceGuardias = gds.map((g) => guardiaFromDb(g as Record<string, unknown>));
-      } else {
-        const saved = localStorage.getItem("techcontrol_guardias");
-        if (saved) {
-          try {
-            const parsed = JSON.parse(saved);
-            if (Array.isArray(parsed) && parsed.length > 0) {
-              sourceGuardias = parsed;
-            }
-          } catch (e) { }
-        }
-        if (sourceGuardias.length === 0) {
-          sourceGuardias = initialGuardias;
-        }
+      // Read local saved guardias first so local additions/edits are not lost
+      const savedGuardiasRaw = localStorage.getItem("techcontrol_guardias");
+      const localGuardiasMap = new Map<string, Guardia>();
+      if (savedGuardiasRaw) {
+        try {
+          const parsed = JSON.parse(savedGuardiasRaw);
+          if (Array.isArray(parsed)) {
+            parsed.forEach((g: Guardia) => {
+              if (g?.id) localGuardiasMap.set(g.id, g);
+            });
+          }
+        } catch (e) { }
       }
 
-      const mappedGuardias = dedupeGuardias(sourceGuardias);
+      // Merge baseline with local changes, then overlay Supabase
+      const guardiaMap = new Map<string, Guardia>();
+      initialGuardias.forEach(g => guardiaMap.set(g.id, g));
+      localGuardiasMap.forEach((g, id) => guardiaMap.set(id, g));
+
+      if (gds && !gdsError && gds.length > 0) {
+        gds.forEach((dbRow) => {
+          const g = guardiaFromDb(dbRow as Record<string, unknown>);
+          guardiaMap.set(g.id, g);
+        });
+      }
+
+      const mappedGuardias = dedupeGuardias(Array.from(guardiaMap.values()));
       setGuardias(mappedGuardias);
       safeLocalStorageSetItem("techcontrol_guardias", mappedGuardias);
 
